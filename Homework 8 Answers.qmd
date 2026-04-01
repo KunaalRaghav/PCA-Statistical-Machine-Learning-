@@ -1,0 +1,168 @@
+---
+title: "Homework8"
+author: "Kunaal Raghav"
+format: pdf
+editor: visual
+---
+
+## Prior Work
+
+```{r}
+library(ISLR2)
+data("College")
+my.college <- College[-484, ] # remove an extreme case.
+#my.college <- College[College$Apps <=16000, ] # remove several extreme case.
+train.pct <- 0.78
+set.seed(2025)
+Z <- sample(nrow(my.college), floor(train.pct*nrow(my.college)))
+college.data <- my.college[Z, ]
+holdout.data <- my.college[-Z, ]
+
+```
+
+The Full model is below
+
+```{r}
+college.lmF <- lm(Apps ~ ., data = college.data)
+college.lmF
+
+```
+
+Step wise Selection Model
+
+```{r}
+library(MASS)
+college.lmAIC <- stepAIC(college.lmF, direction = "both", trace = FALSE)
+summary(college.lmAIC)
+
+
+```
+
+Best Subset Model
+
+```{r}
+library(leaps)
+
+best.sub <- regsubsets(
+  Apps ~ ., 
+  data = college.data,
+  nvmax = 17
+)
+
+best.sum <- summary(best.sub)
+
+which.min(best.sum$bic)
+
+college.lmBIC <- lm(
+  Apps ~ Private + Accept + Top10perc + Top25perc + 
+    Outstate + Room.Board + PhD + Expend,
+  data = college.data
+)
+summary(college.lmBIC)
+```
+
+## Part A
+
+```{r}
+library(car)
+
+fit.full <- lm(Outstate ~ ., data = college.data)
+vif_values <- vif(fit.full)
+vif_values
+```
+
+## Part B
+
+```{r}
+library(boot)
+
+set.seed(1)
+
+cv_AIC  <- cv.glm(college.data, college.lmAIC, K = 10)$delta[1]
+cv_BIC  <- cv.glm(college.data, college.lmBIC, K = 10)$delta[1]
+
+cv_AIC
+cv_BIC
+```
+
+## Part C
+
+```{r}
+library(glmnet)
+
+X <- model.matrix(Outstate ~ ., data = college.data)[, -1]   # remove intercept column
+y <- college.data$Outstate
+ridge_fit <- glmnet(X, y, alpha = 0)
+set.seed(1)
+ridge_cv <- cv.glmnet(X, y, alpha = 0)
+best_lambda <- ridge_cv$lambda.min
+best_lambda
+plot(ridge_cv)
+min(ridge_cv$cvm)
+```
+
+## Part D
+
+```{r}
+X <- model.matrix(Outstate ~ ., data = college.data)[, -1]   # remove intercept column
+y <- college.data$Outstate
+set.seed(1)
+lasso_cv <- cv.glmnet(X, y, alpha = 1)
+best_lambda <- lasso_cv$lambda.min
+best_lambda
+plot(lasso_cv)
+lasso_mse <- lasso_cv$cvm[lasso_cv$lambda == lasso_cv$lambda.min]
+lasso_mse
+```
+
+## Part E
+
+When you click the **Render** button a document will be generated that includes both content and the output of embedded code. You can embed code like this:
+
+```{r}
+
+library(pls)
+set.seed(1)
+
+pcr_fit <- pcr(
+  Outstate ~ .,
+  data = college.data,
+  scale = TRUE,        
+  validation = "CV"    
+)
+
+validationplot(pcr_fit, val.type = "MSEP")
+
+cv_errors <- RMSEP(pcr_fit)$val[1, , ]^2   
+best_M <- which.min(cv_errors)
+best_M
+
+test_MSE <- min(cv_errors)
+test_MSE
+```
+
+## Part F
+
+```{r}
+set.seed(1)
+
+pls_fit <- plsr(
+  Outstate ~ .,
+  data = college.data,
+  scale = TRUE,
+  validation = "CV"
+)
+
+validationplot(pls_fit, val.type = "MSEP")
+
+
+cv_errors <- RMSEP(pls_fit)$val[1, , ]^2   # convert RMSEP to MSE
+best_M <- which.min(cv_errors)
+best_M
+
+test_MSE <- min(cv_errors)
+test_MSE
+
+```
+
+.
