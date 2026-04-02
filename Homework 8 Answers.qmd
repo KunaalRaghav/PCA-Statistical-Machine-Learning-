@@ -104,7 +104,7 @@ min(ridge_cv$cvm)
 ## Part D
 
 ```{r}
-X <- model.matrix(Outstate ~ ., data = college.data)[, -1]   # remove intercept column
+X <- model.matrix(Outstate ~ ., data = college.data)[, -1] 
 y <- college.data$Outstate
 set.seed(1)
 lasso_cv <- cv.glmnet(X, y, alpha = 1)
@@ -116,8 +116,6 @@ lasso_mse
 ```
 
 ## Part E
-
-When you click the **Render** button a document will be generated that includes both content and the output of embedded code. You can embed code like this:
 
 ```{r}
 
@@ -156,7 +154,7 @@ pls_fit <- plsr(
 validationplot(pls_fit, val.type = "MSEP")
 
 
-cv_errors <- RMSEP(pls_fit)$val[1, , ]^2   # convert RMSEP to MSE
+cv_errors <- RMSEP(pls_fit)$val[1, , ]^2   
 best_M <- which.min(cv_errors)
 best_M
 
@@ -165,4 +163,112 @@ test_MSE
 
 ```
 
-.
+## Part G
+
+```{r}
+#AIC and BIC models
+
+model1 <- glm(Apps ~ Private + Accept + Top10perc + Top25perc +
+F.Undergrad + Outstate + Room.Board + PhD +
+perc.alumni + Expend + Grad.Rate,
+data = college.data, family = gaussian)
+model2 <- glm(Apps ~ Private + Accept + Top10perc + Top25perc +
+Outstate + Room.Board + PhD + Expend,
+data = college.data, family = gaussian)
+cv1 <- cv.glm(college.data, model1, K = 10)
+cv2 <- cv.glm(college.data, model2, K = 10)
+mse1 <- cv1$delta[1]
+mse2 <- cv2$delta[1]
+p1 <- length(coef(model1)) - 1
+p2 <- length(coef(model2)) - 1
+
+
+#Ridge Model
+x <- model.matrix(Apps ~ ., data = college.data)[, -1]
+y <- college.data$Apps
+cv.ridge <- cv.glmnet(x, y, alpha = 0)
+best.lambda <- cv.ridge$lambda.min
+mse.ridge <- min(cv.ridge$cvm)
+
+
+
+#Lasso Model
+x <- model.matrix(Apps ~ ., college.data)[, -1]
+y <- college.data$Apps
+cv.lasso <- cv.glmnet(x, y, alpha = 1)
+min_mse <- min(cv.lasso$cvm)
+best.lambda <- cv.lasso$lambda.min
+num_pred <- sum(coef(cv.lasso, s = "lambda.min") != 0) - 1
+
+#PCR Model
+cv_errors <- RMSEP(pcr_fit)$val[1, , ]^2
+best_M <- which.min(cv_errors)
+best_MSE <- cv_errors[best_M]
+
+#PLS Model
+cv_errors <- RMSEP(pls_fit)$val[1, , ]^2
+best_M2 <- which.min(cv_errors)
+test_MSE <- cv_errors[best_M]
+
+
+
+
+cat("Number of predictors used in Ridge Model:", num_pred, "\n")
+cat("Ridge Regression MSE:", mse.ridge, "\n")
+cat("Number of predictors in AIC model :", p1, "\n")
+cat("AIC-selected 10-fold CV MSE:", mse1, "\n")
+cat("Number of predictors in BIC Model:", p2, "\n")
+cat("BIC-selected 10-fold CV MSE:", mse2, "\n")
+cat("Number of predictors used in Lasso Model:", num_pred, "\n")
+cat("Lasso 10-fold CV MSE:", min_mse, "\n")
+cat("PCR selected:",best_M,"\n")
+cat("PCR Components with a CV MSE of", best_MSE, "\n")
+cat("PLS selected:",best_M2,"\n")
+cat("PLS Components with a CV MSE of", test_MSE, "\n")
+
+```
+
+Regularization and dimension reduction prove best when compared to the AIC and BIC Models. Of all the models, Lasso seems to do the best, as it has the lowest MSE amongst all the the models provided above.
+
+## Part H
+
+```{r}
+# 1. Least Squares (AIC model)
+pred_aic <- predict(model1, newdata = holdout.data)
+mse_aic <- mean((holdout.data$Outstate - pred_aic)^2)
+
+# 2. Least Squares (BIC model)
+pred_bic <- predict(model2, newdata = holdout.data)
+mse_bic <- mean((holdout.data$Outstate - pred_bic)^2)
+
+# 3. Ridge Regression (lambda.min)
+x.test <- model.matrix(Apps ~ ., data = holdout.data)[, -1]
+y.test <- holdout.data$Apps
+ridge.pred <- predict(cv.ridge, s = best.lambda, newx = x.test)
+test.mse.ridge <- mean((ridge.pred - y.test)^2)
+
+#4. LASSO Model
+x.test <- model.matrix(Apps ~ ., data = holdout.data)[, -1]
+y.test <- holdout.data$Apps
+lasso.pred <- predict(cv.lasso, s = best.lambda, newx = x.test)
+test.mse.lasso <- mean((lasso.pred - y.test)^2)
+lasso_coef <- predict(cv.lasso, type = "coefficients", s = best.lambda)
+num_nonzero <- sum(lasso_coef != 0) - 1 
+
+
+# 6. PCR
+pcr.pred <- predict(pcr_fit, holdout.data, ncomp = best_M - 1)
+test.mse.pcr <- mean((pcr.pred - holdout.data$Apps)^2)
+
+
+
+# 7. PLS
+cv_errors <- RMSEP(pls_fit)$val[1, , ]^2
+best_M2 <- which.min(cv_errors)
+cv_mse_best <- cv_errors[best_M2]
+ncomp_opt <- best_M2 - 1
+pred_pls <- predict(pls_fit, newdata = holdout.data, ncomp = ncomp_opt)
+test_mse_pls <- mean((holdout.data$Apps - pred_pls)^2)
+
+
+```
